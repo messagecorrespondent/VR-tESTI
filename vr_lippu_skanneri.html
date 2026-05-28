@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VR Lippu Skanneri</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; min-height: 100vh; padding: 1rem; color: #1a1a1a; }
+    #app { max-width: 480px; margin: 0 auto; }
+    h1 { font-size: 20px; font-weight: 600; margin-bottom: 1.25rem; display: flex; align-items: center; gap: 8px; }
+    #scanner-view { position: relative; width: 100%; border-radius: 16px; overflow: hidden; background: #000; aspect-ratio: 1; display: none; margin-bottom: 10px; }
+    #scanner-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #scan-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    #scan-frame { width: 60%; aspect-ratio: 1; border: 2px solid rgba(255,255,255,0.85); border-radius: 10px; box-shadow: 0 0 0 2000px rgba(0,0,0,0.45); }
+    #scan-line { position: absolute; width: 60%; height: 2px; background: rgba(220,50,50,0.85); animation: scanline 2s ease-in-out infinite; }
+    @keyframes scanline { 0%,100% { top: 20%; } 50% { top: 80%; } }
+    #status-bar { font-size: 13px; color: #fff; text-align: center; position: absolute; bottom: 14px; left: 0; right: 0; }
+    .btn-primary { width: 100%; padding: 14px; background: #1a1a2e; border: none; border-radius: 14px; font-size: 15px; font-weight: 500; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: opacity 0.15s; margin-bottom: 10px; }
+    .btn-primary:hover { opacity: 0.88; }
+    .btn-primary:active { transform: scale(0.98); }
+    .btn-secondary { width: 100%; padding: 13px; background: #fff; border: 1px solid #e0e0d8; border-radius: 14px; font-size: 14px; color: #555; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s; margin-bottom: 10px; }
+    .btn-secondary:hover { background: #f0f0ea; }
+    #btn-stop { display: none; }
+    #file-input { display: none; }
+    #loading-indicator { text-align: center; padding: 2rem; color: #888; font-size: 14px; display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin 1s linear infinite; display: inline-block; }
+    .error-msg { background: #fdf0f0; color: #b33; border: 1px solid #f5c5c5; border-radius: 12px; padding: 12px 1rem; font-size: 14px; margin-bottom: 1rem; display: none; }
+    #result-area { display: none; margin-top: 1rem; }
+    .ticket-card { background: #fff; border: 1px solid #e8e8e0; border-radius: 18px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+    .ticket-header { background: #1a1a2e; padding: 1rem 1.25rem; display: flex; align-items: center; gap: 12px; }
+    .ticket-header-text h2 { font-size: 15px; font-weight: 500; color: #fff; }
+    .ticket-header-text p { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 3px; }
+    .vr-logo { width: 38px; height: 38px; background: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; color: #1a1a2e; flex-shrink: 0; }
+    .route-row { display: flex; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid #f0f0e8; }
+    .station { flex: 1; }
+    .station-code { font-size: 24px; font-weight: 600; color: #1a1a1a; }
+    .station-label { font-size: 11px; color: #888; margin-top: 2px; }
+    .route-arrow { padding: 0 12px; color: #bbb; font-size: 20px; }
+    .details-grid { display: grid; grid-template-columns: 1fr 1fr; }
+    .detail-item { padding: 10px 1.25rem; border-right: 1px solid #f0f0e8; border-bottom: 1px solid #f0f0e8; }
+    .detail-item:nth-child(even) { border-right: none; }
+    .detail-label { font-size: 10px; color: #999; text-transform: uppercase; letter-spacing: 0.06em; }
+    .detail-value { font-size: 14px; font-weight: 600; color: #1a1a1a; margin-top: 3px; }
+    .pnr-row { padding: 10px 1.25rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f0f0e8; }
+    .pnr-label { font-size: 11px; color: #999; }
+    .pnr-value { font-size: 14px; font-weight: 500; font-family: 'Courier New', monospace; color: #1a1a1a; }
+    .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 500; }
+    .badge-op { background: #e6f5e0; color: #3a7020; }
+    .badge-test { background: #fff3e0; color: #a06010; }
+    .btn-rescan { width: 100%; padding: 12px; background: transparent; border: 1px solid #e0e0d8; border-radius: 12px; font-size: 14px; color: #555; cursor: pointer; margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-rescan:hover { background: #f5f5f0; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <h1><span style="background:#1a1a2e;color:#fff;border-radius:8px;width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:700">VR</span> Lippu Skanneri</h1>
+
+  <div id="scanner-view">
+    <video id="video" playsinline muted></video>
+    <div id="scan-overlay">
+      <div id="scan-frame"></div>
+      <div id="scan-line"></div>
+    </div>
+    <div id="status-bar">Etsi Aztec-koodi kehyksen sisään</div>
+  </div>
+
+  <button class="btn-primary" id="btn-scan">
+    <i class="ti ti-camera" style="font-size:18px"></i>
+    Skannaa lippu kameralla
+  </button>
+
+  <button class="btn-secondary" id="btn-stop">
+    <i class="ti ti-x" style="font-size:16px"></i>
+    Lopeta skannaus
+  </button>
+
+  <button class="btn-secondary" id="btn-upload">
+    <i class="ti ti-photo-up" style="font-size:16px"></i>
+    Lataa kuva tiedostosta
+  </button>
+  <input type="file" id="file-input" accept="image/*">
+
+  <div id="loading-indicator">
+    <i class="ti ti-loader spin" style="font-size:26px"></i>
+    <p style="margin-top:10px">Luetaan viivakoodia...</p>
+  </div>
+
+  <div id="error-msg" class="error-msg"></div>
+  <div id="result-area"></div>
+</div>
+
+<script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+<script>
+const btnScan = document.getElementById('btn-scan');
+const btnStop = document.getElementById('btn-stop');
+const btnUpload = document.getElementById('btn-upload');
+const fileInput = document.getElementById('file-input');
+const scannerView = document.getElementById('scanner-view');
+const video = document.getElementById('video');
+const resultArea = document.getElementById('result-area');
+const errorMsg = document.getElementById('error-msg');
+const loadingIndicator = document.getElementById('loading-indicator');
+
+let codeReader = null;
+
+const SYMBOLS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const TICKET_TYPES = {1:'IV',2:'IR',3:'BP',4:'IQ',5:'IM',6:'IO',7:'IP',8:'IK',9:'IT'};
+
+function translate6bit(arr) {
+  return arr.map(n => n < 36 ? SYMBOLS[n] : ' ').join('');
+}
+
+function timeslot(num) {
+  if (num === 0) return '—';
+  const start = (num - 1) * 30;
+  const h1 = String(Math.floor(start / 60)).padStart(2,'0');
+  const m1 = String(start % 60).padStart(2,'0');
+  const end = start + 29;
+  const h2 = String(Math.floor(end / 60)).padStart(2,'0');
+  const m2 = String(end % 60).padStart(2,'0');
+  return `${h1}:${m1}–${h2}:${m2}`;
+}
+
+class BitReader {
+  constructor(bytes) { this.bytes = bytes; this.pos = 0; }
+  read(n) {
+    let val = 0;
+    for (let i = 0; i < n; i++) {
+      const byteIdx = Math.floor(this.pos / 8);
+      const bitIdx = 7 - (this.pos % 8);
+      val = (val << 1) | ((this.bytes[byteIdx] >> bitIdx) & 1);
+      this.pos++;
+    }
+    return val;
+  }
+  readMany(count, bitsEach) {
+    const arr = [];
+    for (let i = 0; i < count; i++) arr.push(this.read(bitsEach));
+    return arr;
+  }
+  skip(n) { this.pos += n; }
+}
+
+function parseSSB(rawStr) {
+  const bytes = new Uint8Array([...rawStr].map(c => c.charCodeAt(0)));
+  const r = new BitReader(bytes);
+  const version = r.read(4);
+  const issuing_railway = r.read(14);
+  const rct2_type = r.read(1) === 0 ? 1 : 2;
+  r.skip(6);
+  const adult_passengers = r.read(7);
+  const children_passengers = r.read(7);
+  const valid_from = r.read(9);
+  const valid_to = r.read(9);
+  const p171 = r.read(1);
+  const customer_number = r.read(47);
+
+  const dep_an = r.read(1);
+  let departure_station;
+  if (dep_an === 0) { departure_station = translate6bit(r.readMany(5,6)).trim(); }
+  else { departure_station = r.read(20).toString(); r.skip(10); }
+
+  const arr_an = r.read(1);
+  let arrival_station;
+  if (arr_an === 0) { arrival_station = translate6bit(r.readMany(5,6)).trim(); }
+  else { arrival_station = r.read(20).toString(); r.skip(10); }
+
+  const departure_time = timeslot(r.read(6));
+  const train_number = r.read(17);
+  const reservation_reference = r.read(40);
+  const class_of_transport = translate6bit(r.readMany(1,6));
+  const coach_number = r.read(10);
+  const seat_num = r.read(7);
+  const seat_char = translate6bit(r.readMany(1,6));
+  const seat_number = String(seat_num).padStart(2,'0') + seat_char;
+  const overbooking = r.read(1) === 1;
+  const pnr_number = translate6bit(r.readMany(7,6)).trim();
+  const ticket_type_num = r.read(4);
+  const ticket_type = TICKET_TYPES[ticket_type_num] || String(ticket_type_num);
+  const specimen_code = r.read(1);
+  const via = translate6bit(r.readMany(5,6)).trim();
+
+  return { version, issuing_railway, rct2_type, adult_passengers, children_passengers,
+    valid_from, valid_to, corporate_frequent: p171===0, customer_number,
+    departure_station, arrival_station, departure_time, train_number,
+    reservation_reference, class_of_transport, coach_number, seat_number,
+    overbooking, pnr_number, ticket_type, specimen_code, via_stations: via };
+}
+
+function dayOfYearToDate(day) {
+  if (!day) return '—';
+  const d = new Date(new Date().getFullYear(), 0, day);
+  return d.toLocaleDateString('fi-FI');
+}
+
+function showResult(d) {
+  const isOp = d.specimen_code === 1;
+  resultArea.style.display = 'block';
+  resultArea.innerHTML = `
+    <div class="ticket-card">
+      <div class="ticket-header">
+        <div class="vr-logo">VR</div>
+        <div class="ticket-header-text">
+          <h2>Junalippu</h2>
+          <p>Juna ${d.train_number} &nbsp;·&nbsp; ${d.class_of_transport}. luokka &nbsp;·&nbsp;
+            <span class="badge ${isOp?'badge-op':'badge-test'}">${isOp?'Operatiivinen':'Testi'}</span></p>
+        </div>
+      </div>
+      <div class="route-row">
+        <div class="station">
+          <div class="station-code">${d.departure_station}</div>
+          <div class="station-label">Lähtöasema</div>
+        </div>
+        <div class="route-arrow"><i class="ti ti-arrow-narrow-right"></i></div>
+        <div class="station" style="text-align:right">
+          <div class="station-code">${d.arrival_station}</div>
+          <div class="station-label">Määränpää</div>
+        </div>
+      </div>
+      <div class="details-grid">
+        <div class="detail-item">
+          <div class="detail-label">Lähtöaika</div>
+          <div class="detail-value">${d.departure_time}</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Voimassa alkaen</div>
+          <div class="detail-value">${dayOfYearToDate(d.valid_from)}</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Aikuiset</div>
+          <div class="detail-value">${d.adult_passengers}</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Lapset</div>
+          <div class="detail-value">${d.children_passengers}</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Vaunu</div>
+          <div class="detail-value">${d.coach_number || '—'}</div>
+        </div>
+        <div class="detail-item">
+          <div class="detail-label">Paikka</div>
+          <div class="detail-value">${d.seat_number.trim() || '—'}</div>
+        </div>
+      </div>
+      <div class="pnr-row">
+        <span class="pnr-label">PNR-numero</span>
+        <span class="pnr-value">${d.pnr_number}</span>
+      </div>
+      <div class="pnr-row">
+        <span class="pnr-label">Lipputyyppi / Rautatie</span>
+        <span class="pnr-value">${d.ticket_type} / ${d.issuing_railway}</span>
+      </div>
+    </div>
+    <button class="btn-rescan" id="btn-rescan">
+      <i class="ti ti-qrcode" style="font-size:16px"></i>
+      Skannaa uusi lippu
+    </button>
+  `;
+  document.getElementById('btn-rescan').addEventListener('click', () => {
+    resultArea.style.display = 'none';
+    errorMsg.style.display = 'none';
+  });
+}
+
+function showError(msg) { errorMsg.style.display = 'block'; errorMsg.textContent = msg; }
+function clearError() { errorMsg.style.display = 'none'; }
+
+function stopScanner() {
+  if (codeReader) { codeReader.reset(); codeReader = null; }
+  if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  scannerView.style.display = 'none';
+  btnScan.style.display = 'flex';
+  btnStop.style.display = 'none';
+}
+
+btnScan.addEventListener('click', async () => {
+  clearError();
+  resultArea.style.display = 'none';
+  if (!window.ZXing) { showError('Kirjasto latautuu, yritä uudelleen.'); return; }
+  try {
+    codeReader = new ZXing.BrowserMultiFormatReader();
+    const devices = await ZXing.BrowserCodeReader.listVideoInputDevices();
+    if (!devices.length) { showError('Kameraa ei löydy.'); return; }
+    const backCamera = devices.find(d => /back|rear|environment/i.test(d.label)) || devices[devices.length-1];
+    btnScan.style.display = 'none';
+    btnStop.style.display = 'flex';
+    scannerView.style.display = 'block';
+    await codeReader.decodeFromVideoDevice(backCamera.deviceId, video, (result, err) => {
+      if (result) {
+        try {
+          const data = parseSSB(result.getText());
+          stopScanner();
+          showResult(data);
+        } catch(e) {
+          showError('Koodi löytyi mutta ei ole SSB-lippu: ' + e.message);
+          stopScanner();
+        }
+      }
+    });
+  } catch(e) {
+    showError('Kamera ei käynnisty: ' + e.message);
+    stopScanner();
+  }
+});
+
+btnStop.addEventListener('click', stopScanner);
+btnUpload.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  clearError();
+  resultArea.style.display = 'none';
+  loadingIndicator.style.display = 'block';
+  if (!window.ZXing) { loadingIndicator.style.display = 'none'; showError('Kirjasto latautuu, yritä uudelleen.'); return; }
+  try {
+    const reader = new ZXing.BrowserMultiFormatReader();
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = async () => {
+      try {
+        const result = await reader.decodeFromImageElement(img);
+        const data = parseSSB(result.getText());
+        loadingIndicator.style.display = 'none';
+        showResult(data);
+      } catch(err) {
+        loadingIndicator.style.display = 'none';
+        showError('Viivakoodia ei löydy tai se ei ole SSB-lippu. Yritä selkeämmällä kuvalla.');
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  } catch(e) {
+    loadingIndicator.style.display = 'none';
+    showError('Tiedoston käsittely epäonnistui: ' + e.message);
+  }
+  fileInput.value = '';
+});
+</script>
+</body>
+</html>
