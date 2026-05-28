@@ -92,7 +92,7 @@
   <div id="result-area"></div>
 </div>
 
-<script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.19.1/umd/index.min.js"></script>
 <script>
 const btnScan = document.getElementById('btn-scan');
 const btnStop = document.getElementById('btn-stop');
@@ -105,6 +105,7 @@ const errorMsg = document.getElementById('error-msg');
 const loadingIndicator = document.getElementById('loading-indicator');
 
 let codeReader = null;
+let mediaStream = null;
 
 const SYMBOLS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const TICKET_TYPES = {1:'IV',2:'IR',3:'BP',4:'IQ',5:'IM',6:'IO',7:'IP',8:'IK',9:'IT'};
@@ -271,6 +272,7 @@ function clearError() { errorMsg.style.display = 'none'; }
 
 function stopScanner() {
   if (codeReader) { codeReader.reset(); codeReader = null; }
+  if (mediaStream) { mediaStream.getTracks().forEach(t => t.stop()); mediaStream = null; }
   if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
   scannerView.style.display = 'none';
   btnScan.style.display = 'flex';
@@ -282,14 +284,18 @@ btnScan.addEventListener('click', async () => {
   resultArea.style.display = 'none';
   if (!window.ZXing) { showError('Kirjasto latautuu, yritä uudelleen.'); return; }
   try {
-    codeReader = new ZXing.BrowserMultiFormatReader();
-    const devices = await ZXing.BrowserCodeReader.listVideoInputDevices();
-    if (!devices.length) { showError('Kameraa ei löydy.'); return; }
-    const backCamera = devices.find(d => /back|rear|environment/i.test(d.label)) || devices[devices.length-1];
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    video.srcObject = mediaStream;
+    await video.play();
+
     btnScan.style.display = 'none';
     btnStop.style.display = 'flex';
     scannerView.style.display = 'block';
-    await codeReader.decodeFromVideoDevice(backCamera.deviceId, video, (result, err) => {
+
+    codeReader = new ZXing.BrowserMultiFormatReader();
+    codeReader.decodeFromStream(mediaStream, video, (result, err) => {
       if (result) {
         try {
           const data = parseSSB(result.getText());
